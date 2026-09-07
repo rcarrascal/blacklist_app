@@ -87,7 +87,7 @@ jobs:
 
       - name: Start application
         run: |
-          nohup poetry run gunicorn -w 2 -b 0.0.0.0:5001 src.main:app > gunicorn.log 2>&1 &
+          nohup poetry run gunicorn -w 2 -b 0.0.0.0:5001 --preload src.main:app > gunicorn.log 2>&1 &
           echo $! > gunicorn.pid
 
       - name: Wait for application to be ready
