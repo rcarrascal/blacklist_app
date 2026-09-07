@@ -51,5 +51,8 @@ USER noroot
 EXPOSE 8080
 
 # Command to run the application
-CMD ["gunicorn", "-w", "4", "-b", "0.0.0.0:8080", "src.main:app"]
+# --preload imports the app (and runs create_tables) once in the master
+# process before forking workers, avoiding a race where multiple workers
+# call db.create_all() concurrently against an empty database.
+CMD ["gunicorn", "-w", "4", "-b", "0.0.0.0:8080", "--preload", "src.main:app"]
 
