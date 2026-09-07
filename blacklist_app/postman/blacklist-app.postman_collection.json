@@ -1,0 +1,343 @@
+{
+  "info": {
+    "name": "Blacklist App",
+    "description": "Integration tests for the email blacklist microservice.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get('testEmail')) {",
+          "    const uniqueId = pm.variables.replaceIn('{{$timestamp}}');",
+          "    pm.collectionVariables.set('testEmail', `newman-test-${uniqueId}@example.com`);",
+          "}",
+          "if (!pm.collectionVariables.get('appUuid')) {",
+          "    pm.collectionVariables.set('appUuid', pm.variables.replaceIn('{{$guid}}'));",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('Response time is acceptable', function () {",
+          "    pm.expect(pm.response.responseTime).to.be.below(2000);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "testEmail", "value": "" },
+    { "key": "appUuid", "value": "" },
+    { "key": "blacklistId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health Check - Ping",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/blacklists/ping", "host": ["{{baseUrl}}"], "path": ["blacklists", "ping"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Responds with pong message', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.message).to.eql('pong');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Check Blacklist - Missing Auth Returns 401",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/blacklists/{{testEmail}}", "host": ["{{baseUrl}}"], "path": ["blacklists", "{{testEmail}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 401', function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "pm.test('Error field indicates Unauthorized', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.error).to.eql('Unauthorized');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Check Blacklist - Not Blacklisted Initially",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{bearerToken}}" }
+        ],
+        "url": { "raw": "{{baseUrl}}/blacklists/{{testEmail}}", "host": ["{{baseUrl}}"], "path": ["blacklists", "{{testEmail}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Email is not blacklisted yet', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.is_blacklisted).to.eql(false);",
+              "    pm.expect(jsonData.email).to.eql(pm.collectionVariables.get('testEmail'));",
+              "    pm.expect(jsonData.blocked_reason).to.be.null;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Blacklist - Missing Email Returns 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{bearerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"app_uuid\": \"{{appUuid}}\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/blacklists", "host": ["{{baseUrl}}"], "path": ["blacklists"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test('Validation details mention email', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.message).to.eql('Validation failed');",
+              "    pm.expect(jsonData.details).to.have.property('email');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Blacklist - Invalid App UUID Returns 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{bearerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"email\": \"{{testEmail}}\",\n    \"app_uuid\": \"not-a-uuid\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/blacklists", "host": ["{{baseUrl}}"], "path": ["blacklists"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test('Validation details mention app_uuid', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.details).to.have.property('app_uuid');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Blacklist - Missing Auth Returns 401",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"email\": \"{{testEmail}}\",\n    \"app_uuid\": \"{{appUuid}}\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/blacklists", "host": ["{{baseUrl}}"], "path": ["blacklists"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 401', function () {",
+              "    pm.response.to.have.status(401);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Blacklist - Success Returns 201",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{bearerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"email\": \"{{testEmail}}\",\n    \"app_uuid\": \"{{appUuid}}\",\n    \"blocked_reason\": \"Newman integration test\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/blacklists", "host": ["{{baseUrl}}"], "path": ["blacklists"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test('Response contains created entry details', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.message).to.include('added to blacklist successfully');",
+              "    pm.expect(jsonData.email).to.eql(pm.collectionVariables.get('testEmail'));",
+              "    pm.expect(jsonData.id).to.be.a('string').and.not.empty;",
+              "    pm.expect(jsonData.created_at).to.exist;",
+              "    pm.collectionVariables.set('blacklistId', jsonData.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Blacklist - Duplicate Email Returns 409",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{bearerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"email\": \"{{testEmail}}\",\n    \"app_uuid\": \"{{appUuid}}\",\n    \"blocked_reason\": \"Duplicate attempt\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/blacklists", "host": ["{{baseUrl}}"], "path": ["blacklists"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 409', function () {",
+              "    pm.response.to.have.status(409);",
+              "});",
+              "",
+              "pm.test('Error field indicates Conflict', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.error).to.eql('Conflict');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Check Blacklist - Blacklisted After Creation",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{bearerToken}}" }
+        ],
+        "url": { "raw": "{{baseUrl}}/blacklists/{{testEmail}}", "host": ["{{baseUrl}}"], "path": ["blacklists", "{{testEmail}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Email is now blacklisted with the original reason', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.is_blacklisted).to.eql(true);",
+              "    pm.expect(jsonData.blocked_reason).to.eql('Newman integration test');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unknown Route Returns 404",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/this-route-does-not-exist", "host": ["{{baseUrl}}"], "path": ["this-route-does-not-exist"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404', function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "pm.test('Error field indicates Not Found', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.error).to.eql('Not Found');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
